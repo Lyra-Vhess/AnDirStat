@@ -26,9 +26,12 @@ A missing or invalid `labels.json` just means raw names.
 
 ## Column widths
 
-Drag the edge of any column header to resize it. The last four columns keep
-their pixel widths and the Name column takes the rest. Widths are saved in the
-browser's local storage for the next visit.
+Drag the edge of any column header to resize it. Each drag moves width between
+the two columns on either side of the handle. The Name column takes the
+leftover space on load and when the window resizes. If the window is too
+narrow for the current widths, the table scrolls sideways as one piece,
+header included. Widths are saved in the browser's local storage for the next
+visit.
 
 ## How it reads the phone
 
@@ -39,8 +42,3 @@ browser's local storage for the next visit.
 Nothing is written to the phone. Shared storage is read directly; the rest of
 `/data` needs root, so on a normal device it appears as one Unaccounted row.
 The dumps stay in a temporary directory and are deleted when the script exits.
-
-The script sets `ADB_BURST_MODE=1` on its adb calls, which speeds up transfers
-on adb 36 or newer. adb reads that variable only when it starts its server, so
-a server that is already running keeps its old setting. Run `adb kill-server`
-before the script if you want burst mode switched on.

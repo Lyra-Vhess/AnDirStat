@@ -84,7 +84,11 @@
     border-bottom: 1px solid var(--border);
     color: #cfcfcf;
     font-size: 12px;
-    flex: none;
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    width: var(--table);
+    min-width: 100%;
     user-select: none;
   }
   .head-row > div { position: relative; }
@@ -103,7 +107,7 @@
   .head-row .sortable { cursor: pointer; }
   .head-row .sortable:hover { color: #fff; }
 
-  #list { flex: 1; overflow: auto; outline: none; }
+  #list { flex: 1; overflow: auto; outline: none; position: relative; }
 
   .row {
     display: grid;
@@ -111,6 +115,8 @@
     align-items: center;
     padding: 0 14px;
     height: 23px;
+    width: var(--table);
+    min-width: 100%;
     cursor: default;
     border-bottom: 1px solid rgba(255,255,255,.035);
     white-space: nowrap;
@@ -189,14 +195,16 @@
       <span class="hint" id="hint"></span>
     </div>
   </header>
-  <div class="head-row" id="headRow">
-    <div>Name<span class="grip" data-b="0"></span></div>
-    <div>Subtree percentage<span class="grip" data-b="1"></span></div>
-    <div class="num">%<span class="grip" data-b="2"></span></div>
-    <div class="num">Size<span class="grip" data-b="3"></span></div>
-    <div class="num">Items</div>
+  <div id="list" tabindex="0">
+    <div class="head-row" id="headRow">
+      <div>Name<span class="grip" data-b="0"></span></div>
+      <div>Subtree percentage<span class="grip" data-b="1"></span></div>
+      <div class="num">%<span class="grip" data-b="2"></span></div>
+      <div class="num">Size<span class="grip" data-b="3"></span></div>
+      <div class="num">Items</div>
+    </div>
+    <div id="rows"></div>
   </div>
-  <div id="list" tabindex="0"></div>
   <footer id="notes"></footer>
 </div>
 
@@ -209,6 +217,8 @@
   var ROOT = DATA.root;
 
   var listEl = document.getElementById("list");
+  var rowsEl = document.getElementById("rows");
+  var headRow = document.getElementById("headRow");
   var qEl = document.getElementById("q");
   var hintEl = document.getElementById("hint");
 
@@ -267,8 +277,10 @@
   })();
 
   // ---- column widths ---------------------------------------------------
-  // Column 0 is Name and takes whatever the other four leave, so the grid
-  // always fills the window. The other four keep pixel widths.
+  // All five columns keep a pixel width. Name takes the leftover on load,
+  // resize and re-render. During a drag every grip is a plain transfer
+  // between its two neighbours, so a handle always follows the pointer even
+  // when the table is wider than the pane.
   var COLS = [0, 190, 62, 96, 78];
   var MINS = [160, 90, 46, 64, 54];
   var PAD = 28;
@@ -276,16 +288,24 @@
   try {
     var saved = JSON.parse(localStorage.getItem("andirstat.cols") || "null");
     if (saved) for (var ci = 1; ci < 5; ci++) {
-      if (typeof saved[ci] === "number" && isFinite(saved[ci])) COLS[ci] = saved[ci];
+      if (typeof saved[ci] === "number" && isFinite(saved[ci])) {
+        COLS[ci] = Math.max(MINS[ci], saved[ci]);
+      }
     }
   } catch (e) {}
 
   function applyCols() {
+    document.documentElement.style.setProperty("--cols",
+      COLS[0] + "px " + COLS[1] + "px " + COLS[2] + "px " + COLS[3] + "px " + COLS[4] + "px");
+    var total = COLS[0] + COLS[1] + COLS[2] + COLS[3] + COLS[4] + PAD;
+    document.documentElement.style.setProperty("--table", total + "px");
+  }
+
+  function fitCols() {
     var avail = Math.max(0, listEl.clientWidth - PAD);
     var used = COLS[1] + COLS[2] + COLS[3] + COLS[4];
-    var name = Math.max(MINS[0], avail - used);
-    document.documentElement.style.setProperty("--cols",
-      name + "px " + COLS[1] + "px " + COLS[2] + "px " + COLS[3] + "px " + COLS[4] + "px");
+    COLS[0] = Math.max(MINS[0], avail - used);
+    applyCols();
   }
 
   var dragCol = -1, dragX = 0, dragFrom = null;
@@ -297,23 +317,20 @@
     dragCol = +grip.dataset.b;
     dragX = e.clientX;
     dragFrom = COLS.slice();
+    try { grip.setPointerCapture(e.pointerId); } catch (err) {}
     document.body.style.cursor = "col-resize";
     document.body.style.userSelect = "none";
   });
 
   document.addEventListener("pointermove", function (e) {
     if (dragCol < 0) return;
-    var d = e.clientX - dragX;
     var w = dragFrom.slice();
-    if (dragCol === 0) {
-      var maxTrack = listEl.clientWidth - PAD - MINS[0] - w[2] - w[3] - w[4];
-      w[1] = Math.min(Math.max(w[1] - d, MINS[1]), Math.max(MINS[1], maxTrack));
-    } else {
-      d = Math.max(MINS[dragCol] - w[dragCol], Math.min(w[dragCol + 1] - MINS[dragCol + 1], d));
-      w[dragCol] += d;
-      w[dragCol + 1] -= d;
-    }
-    for (var i = 1; i < 5; i++) COLS[i] = w[i];
+    var d = e.clientX - dragX;
+    d = Math.max(MINS[dragCol] - w[dragCol],
+                 Math.min(w[dragCol + 1] - MINS[dragCol + 1], d));
+    w[dragCol] += d;
+    w[dragCol + 1] -= d;
+    COLS = w;
     applyCols();
   });
 
@@ -326,7 +343,7 @@
   }
   document.addEventListener("pointerup", endDrag);
   document.addEventListener("pointercancel", endDrag);
-  window.addEventListener("resize", applyCols);
+  window.addEventListener("resize", fitCols);
 
   // ---- visible rows ---------------------------------------------------
   var rows = [];       // flattened visible nodes
@@ -382,9 +399,9 @@
   function render() {
     var html = [];
     for (var i = 0; i < rows.length; i++) html.push(rowHTML(rows[i], i));
-    listEl.innerHTML = html.join("");
+    rowsEl.innerHTML = html.join("");
     hintEl.textContent = rows.length.toLocaleString() + " rows visible";
-    applyCols();
+    fitCols();
     // restore scroll reasonably
     if (scrollMemo) listEl.scrollTop = scrollMemo;
     scrollMemo = 0;
@@ -461,9 +478,9 @@
         '<div class="num items">' + (node.isDir && itemsOf(node) > 0 ? fmtCount(itemsOf(node)) : "") + '</div>' +
       '</div>');
     }
-    listEl.innerHTML = html.length ? html.join("") : '<div class="empty">No matches.</div>';
+    rowsEl.innerHTML = html.length ? html.join("") : '<div class="empty">No matches.</div>';
     hintEl.textContent = filterRows.length.toLocaleString() + " matches";
-    applyCols();
+    fitCols();
   }
 
   listEl.addEventListener("click", function (e) {
@@ -481,7 +498,7 @@
         selected = node;
         rebuild();
         var idx = rows.indexOf(node);
-        var rowDom = listEl.children[idx];
+        var rowDom = rowsEl.children[idx];
         if (rowDom) {
           listEl.scrollTop = Math.max(0, rowDom.offsetTop - listEl.clientHeight / 2);
           rowDom.classList.add("sel");
@@ -523,10 +540,11 @@
     scrollMemo = listEl.scrollTop;
     rebuild();
     var idx = rows.indexOf(node);
-    var rowDom = listEl.children[idx];
+    var rowDom = rowsEl.children[idx];
     if (rowDom) {
+      var hh = headRow.offsetHeight;
       var top = rowDom.offsetTop, bot = top + rowDom.offsetHeight;
-      if (top < listEl.scrollTop) listEl.scrollTop = top;
+      if (top < listEl.scrollTop + hh) listEl.scrollTop = Math.max(0, top - hh);
       else if (bot > listEl.scrollTop + listEl.clientHeight) listEl.scrollTop = bot - listEl.clientHeight;
     }
   }
