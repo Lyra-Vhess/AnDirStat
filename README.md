@@ -24,15 +24,6 @@ with the raw package name underneath. Add entries there for anything showing
 up as a bare package name. Keys are package names, the same on every phone.
 A missing or invalid `labels.json` just means raw names.
 
-## Column widths
-
-Drag the edge of any column header to resize it. Each drag moves width between
-the two columns on either side of the handle. The Name column takes the
-leftover space on load and when the window resizes. If the window is too
-narrow for the current widths, the table scrolls sideways as one piece,
-header included. Widths are saved in the browser's local storage for the next
-visit.
-
 ## How it reads the phone
 
 - `du` walk of `/storage/emulated/0` for every file and directory
