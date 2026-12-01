@@ -56,12 +56,17 @@ def adb_run(adb, serial, args):
 
     Text is decoded as UTF-8 and stripped of CR so the same parsing works on
     Windows, where adb shell output ends lines with CRLF.
+
+    ADB_BURST_MODE is set on every call so a server this run starts gets burst
+    mode. A server that is already running keeps the setting it was started
+    with, since adb only reads the variable at server startup.
     """
     cmd = [adb]
     if serial:
         cmd += ["-s", serial]
     cmd += args
-    proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    env = dict(os.environ, ADB_BURST_MODE="1")
+    proc = subprocess.run(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     out = proc.stdout.decode("utf-8", "replace").replace("\r\n", "\n").replace("\r", "")
     err = proc.stderr.decode("utf-8", "replace").replace("\r\n", "\n").replace("\r", "")
     return out, err, proc.returncode
